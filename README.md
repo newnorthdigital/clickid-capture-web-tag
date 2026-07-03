@@ -6,16 +6,62 @@ It captures, in one tag:
 
 - **Google Ads:** `gclid`, `gbraid`, `wbraid` from the URL
 - **GA4:** `client_id` from the `_ga` cookie
-- **Meta:** `fbclid` from the URL (built into the `_fbc` value, `fb.1.<ms>.<fbclid>`) and the pixel's `_fbp`
+- **Meta:** `fbclid` from the URL, formatted into the `_fbc` value (`fb.1.<click-time-ms>.<fbclid>`, the format Meta's Conversions API matches on), plus the pixel's `_fbp`
 
 The captured ids are written to first-party cookies, pushed to the `dataLayer`, and exposed on a `window` object so page code can read them.
+
+### fbclid vs _fbc
+
+You send `fbc` to Meta's Conversions API, not the raw `fbclid`, and it must be in the `_fbc` format `fb.1.<click-time-ms>.<fbclid>`. The timestamp has to be the click time, so this tag builds it at landing. If the Meta pixel is present it also writes its own `_fbc`; prefer that one at conversion time when it exists.
+
+### Timing: capture at landing, read cookie-ids at conversion
+
+The identifiers split into two kinds, and they behave differently:
+
+- **URL-derived** (`gclid`, `gbraid`, `wbraid`, `fbclid`) are in the address bar the moment the page loads. This tag captures and persists them at landing. No dependency, no race.
+- **Cookie-owned by other tags** (`client_id` from `_ga`, `_fbp` from the Meta pixel) are written by gtag / the pixel, which may not have run yet when this tag fires. On a single-page lead form the visitor can submit before those cookies exist, so this tag's snapshot can be missing `client_id` / `_fbp`.
+
+So read the cookie-owned ids **at the moment of conversion** (form submit, or server-side at ingest), when gtag and the pixel have definitely run. The on-submit snippet below does exactly that. Firing this tag on **Window Loaded** rather than the first page event also makes the snapshot more complete. If `analytics_storage` consent is denied, `_ga` never exists client-side, so there is simply no `client_id` to read (GA4's consent-mode modeling covers attribution there).
 
 ## How the id reaches your CRM
 
 This tag makes the click ids **available and stored**. Getting them **into** your CRM is a per-form step, because a GTM web template runs in a sandbox with no DOM access and cannot inject or fill form fields itself. Two reliable options:
 
-1. **Fill a hidden field you already created.** Add a hidden `gclid` field to your form (in your CRM / form builder), then a small on-submit snippet copies `window.nndClickIds.gclid` into it. A hidden field that the form builder does not know about is often dropped, so create it in the form first.
-2. **Read the cookie server-side.** When the order or lead is submitted, your server reads the `nnd_gclid` (and `_ga`, `_fbp`) cookie off the request and stamps it onto the record. This does not depend on the form carrying the field and survives longer on Safari (see below).
+1. **Fill hidden fields you already created.** Add hidden fields (`gclid`, `client_id`, `fbc`, `fbp`, …) to your form in your CRM / form builder, then an on-submit snippet fills them. A hidden field the form builder does not know about is often dropped, so create it in the form first. The snippet below reads the cookie-owned ids (`client_id`, `_fbp`, `_fbc`) **live at submit time** so they are current even for a same-page lead (see Timing above), and merges the URL ids from `window.nndClickIds`:
+
+```html
+<script>
+(function () {
+  function cookie(name) {
+    var m = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+    return m ? decodeURIComponent(m.pop()) : '';
+  }
+  function clickIds() {
+    var ids = window.nndClickIds ? Object.assign({}, window.nndClickIds) : {};
+    var ga = cookie('_ga'); // GA1.<n>.<part1>.<part2>
+    if (ga) { var p = ga.split('.'); if (p.length >= 4) ids.client_id = p[2] + '.' + p[3]; }
+    var fbc = cookie('_fbc') || cookie('nnd_fbc'); // prefer the pixel's _fbc
+    if (fbc) ids.fbc = fbc;
+    var fbp = cookie('_fbp');
+    if (fbp) ids.fbp = fbp;
+    return ids;
+  }
+  function fill(form, ids) {
+    Object.keys(ids).forEach(function (k) {
+      if (!ids[k]) return;
+      var input = form.querySelector('[name="' + k + '"]');
+      if (input) input.value = ids[k]; // fill an existing hidden field only
+    });
+  }
+  document.addEventListener('submit', function (e) {
+    if (e.target && e.target.tagName === 'FORM') fill(e.target, clickIds());
+  }, true);
+})();
+</script>
+```
+
+   This handles standard forms that submit their DOM. AJAX / SPA / form-builder forms serialize a known field list rather than the DOM, so for those use option 2 instead.
+2. **Read the cookie server-side.** When the order or lead is submitted, your server reads the `nnd_gclid`, `_ga`, `_fbp`, `_fbc` cookies off the request and stamps them onto the record. This does not depend on the form carrying the field, is immune to the timing race, and survives longer on Safari (see below). It is the most robust option.
 
 ## A note on Safari / ITP durability
 
