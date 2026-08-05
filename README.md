@@ -1,4 +1,4 @@
-# Click ID Capture by New North Digital
+# Click ID Capture by New North
 
 A Google Tag Manager (web) template that captures advertising click identifiers on landing and keeps them available so they travel with an offline lead or order into your CRM, sheet, or warehouse.
 
@@ -71,7 +71,7 @@ Cookies written by JavaScript (including this tag) are capped by Safari's Intell
 
 ### From the Community Template Gallery
 
-1. In GTM: **Templates → Search Gallery → "Click ID Capture by New North Digital"**.
+1. In GTM: **Templates → Search Gallery → "Click ID Capture by New North"**.
 2. Add it to your workspace.
 
 ### Manual
