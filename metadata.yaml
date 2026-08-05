@@ -1,5 +1,7 @@
 homepage: "https://newnorth.nl"
 documentation: "https://github.com/newnorthdigital/clickid-capture-web-tag/blob/main/README.md"
 versions:
+  - sha: e1749618ac669241a9c4f9f306d64351609836d8
+    changeNotes: "Updated brand icon and README naming."
   - sha: b4d0b110cfc4e31e200aaa735b21ea2119de3d6d
     changeNotes: "Initial release. Captures gclid/gbraid/wbraid, GA4 client_id, and Meta fbclid (_fbc) / _fbp into first-party cookies, a dataLayer event, and a window object."
